@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repositories;
 
 use App\Repositories\Contracts\GroupRepositoryInterface;
+use App\Support\Logger;
 use PDO;
 
 final class GroupRepository extends AbstractRepository implements GroupRepositoryInterface
@@ -37,6 +38,10 @@ final class GroupRepository extends AbstractRepository implements GroupRepositor
             }
             return true;
         } catch (\Throwable $e) {
+            Logger::error('グループの保存に失敗しました', [
+                'group_uuid' => (string) ($group['group_uuid'] ?? ''),
+                'error' => $e->getMessage(),
+            ]);
             return false;
         }
     }
@@ -48,9 +53,14 @@ final class GroupRepository extends AbstractRepository implements GroupRepositor
             . ' group_tel, group_email, notify_slack_webhook_url, notification, remark, delete_flg, insert_date, insert_uuid, update_date, update_uuid'
             . ' ) VALUES ('
             . ' :group_uuid, :group_name, :group_name_kana, :group_zip_code, :group_prefecture_div, :group_address,'
-            . ' :group_tel, :group_email, :notify_slack_webhook_url, :notification, :remark, 0, NOW(), :actor_uuid, NOW(), :actor_uuid'
+            . ' :group_tel, :group_email, :notify_slack_webhook_url, :notification, :remark, 0, NOW(), :insert_uuid, NOW(), :update_uuid'
             . ' )';
-        $this->pdo->prepare($sql)->execute($this->normalizeParams($group, $actorUuid));
+        // EMULATE_PREPARES=false では同名プレースホルダを再利用できないため insert/update を分ける
+        $params = $this->normalizeParams($group, $actorUuid);
+        unset($params['actor_uuid']);
+        $params['insert_uuid'] = $actorUuid;
+        $params['update_uuid'] = $actorUuid;
+        $this->pdo->prepare($sql)->execute($params);
     }
 
     private function updateGroup(array $group, string $actorUuid): void

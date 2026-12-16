@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repositories;
 
 use App\Repositories\Contracts\AdminRepositoryInterface;
+use App\Support\Logger;
 use PDO;
 
 final class AdminRepository extends AbstractRepository implements AdminRepositoryInterface
@@ -71,6 +72,10 @@ final class AdminRepository extends AbstractRepository implements AdminRepositor
             }
             return true;
         } catch (\Throwable $e) {
+            Logger::error('管理者の保存に失敗しました', [
+                'admin_uuid' => (string) ($admin['admin_uuid'] ?? ''),
+                'error' => $e->getMessage(),
+            ]);
             return false;
         }
     }
@@ -82,10 +87,15 @@ final class AdminRepository extends AbstractRepository implements AdminRepositor
             . ' delete_flg, insert_date, insert_uuid, update_date, update_uuid'
             . ' ) VALUES ('
             . ' :admin_uuid, :group_uuid, :admin_id, :admin_password, :admin_div, :admin_name, :admin_name_kana, :admin_tel, :admin_email, :remark,'
-            . ' 0, NOW(), :actor_uuid, NOW(), :actor_uuid'
+            . ' 0, NOW(), :insert_uuid, NOW(), :update_uuid'
             . ' )';
+        // EMULATE_PREPARES=false では同名プレースホルダを再利用できないため insert/update を分ける
+        $params = $this->normalizeParams($admin, $actorUuid);
+        unset($params['actor_uuid']);
+        $params['insert_uuid'] = $actorUuid;
+        $params['update_uuid'] = $actorUuid;
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($this->normalizeParams($admin, $actorUuid));
+        $stmt->execute($params);
     }
 
     private function updateAdmin(array $admin, string $actorUuid): void
